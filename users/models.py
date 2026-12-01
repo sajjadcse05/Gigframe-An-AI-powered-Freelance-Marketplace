@@ -48,7 +48,11 @@ class User(AbstractUser):
         from ai_engine.embeddings import get_embedding
         # Only Freelancers have anything meaningful to match against —
         # Clients don't post skills/bio for the AI matching engine to use.
-        if self.role == self.Role.FREELANCER:
+        # Skip the recompute for partial saves that don't touch bio/skills
+        # (e.g. Django updating last_login on every sign-in).
+        update_fields = kwargs.get("update_fields")
+        text_changed = update_fields is None or {"bio", "skills", "role"} & set(update_fields)
+        if self.role == self.Role.FREELANCER and text_changed:
             text = f"{self.bio} Skills: {self.skills}"
             self.embedding = get_embedding(text)
         super().save(*args, **kwargs)
