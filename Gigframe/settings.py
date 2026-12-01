@@ -24,6 +24,19 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # below without ever being hardcoded into this file.
 load_dotenv(BASE_DIR / '.env')
 
+# Clean up our settings values: copy-pasting into a hosting dashboard can
+# leave a stray space, trailing comma or wrapping quotes on a value
+# (e.g. DATABASE_URL ending in "postgres," breaks the database name).
+for _name in (
+    "DJANGO_SECRET_KEY", "DATABASE_URL",
+    "AWS_STORAGE_BUCKET_NAME", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
+    "AWS_S3_ENDPOINT_URL", "AWS_S3_REGION_NAME",
+    "SSLCOMMERZ_STORE_ID", "SSLCOMMERZ_STORE_PASSWORD",
+    "EMAIL_HOST_USER", "EMAIL_HOST_PASSWORD",
+):
+    if _name in os.environ:
+        os.environ[_name] = os.environ[_name].strip().rstrip(",").strip().strip('"\'')
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
