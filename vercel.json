@@ -1,0 +1,17 @@
+{
+  "builds": [
+    {
+      "src": "Gigframe/wsgi.py",
+      "use": "@vercel/python",
+      "config": {
+        "excludeFiles": "{.venv/**,media/**,staticfiles/**,db.sqlite3,**/__pycache__/**,**/*.pyc}"
+      }
+    }
+  ],
+  "routes": [
+    { "src": "/(.*)", "dest": "Gigframe/wsgi.py" }
+  ],
+  "crons": [
+    { "path": "/healthz/", "schedule": "0 6 * * *" }
+  ]
+}

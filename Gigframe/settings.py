@@ -12,6 +12,8 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 import os
 from pathlib import Path
+
+import dj_database_url
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -26,13 +28,35 @@ load_dotenv(BASE_DIR / '.env')
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
+# Vercel sets VERCEL=1 on its servers; we use that to switch to production mode.
+ON_VERCEL = bool(os.environ.get("VERCEL"))
+
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-mi2%r&$2@mva$l5b*_#gcgoc9j_ul^!4p@(+!mri8+g*@2118a'
+# Online, the key comes from the host's environment variables. The fallback
+# below is only for running on your own computer.
+SECRET_KEY = os.environ.get(
+    "DJANGO_SECRET_KEY",
+    'django-insecure-mi2%r&$2@mva$l5b*_#gcgoc9j_ul^!4p@(+!mri8+g*@2118a',
+)
+if ON_VERCEL and SECRET_KEY.startswith("django-insecure-"):
+    raise RuntimeError("Set the DJANGO_SECRET_KEY environment variable on Vercel.")
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# On by default locally, off on Vercel (override with DEBUG=True/False).
+DEBUG = os.environ.get("DEBUG", "False" if ON_VERCEL else "True") == "True"
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", ".vercel.app"] + [
+    h.strip() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()
+]
+CSRF_TRUSTED_ORIGINS = ["https://*.vercel.app"] + [
+    o.strip() for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()
+]
+
+if ON_VERCEL:
+    # Vercel terminates HTTPS in front of Django and tells us via this header.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 
 # Application definition
@@ -58,6 +82,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',  # serves CSS/JS/images online
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -93,12 +118,18 @@ WSGI_APPLICATION = 'Gigframe.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+# Locally: SQLite file. Online: the cloud Postgres in DATABASE_URL (Supabase).
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': dj_database_url.config(
+        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
+        conn_max_age=0,  # serverless: don't hold connections open between requests
+    )
 }
+if DATABASES['default']['ENGINE'] == 'django.db.backends.postgresql':
+    # Supabase's connection pooler (port 6543) works in "transaction" mode,
+    # which doesn't support server-side cursors.
+    DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
+    DATABASES['default'].setdefault('OPTIONS', {})['sslmode'] = 'require'
 
 
 # Password validation
@@ -137,11 +168,35 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+# Serve static files straight from the app folders, so no collectstatic
+# step is needed on Vercel.
+WHITENOISE_USE_FINDERS = True
 
 # Media files (user-uploaded content: gig images, chat attachments, videos, etc.)
 # https://docs.djangoproject.com/en/6.1/topics/files/
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# Online, uploads go to a private Supabase Storage bucket (S3-compatible),
+# because Vercel's disk is wiped between requests. Files are served through
+# short-lived signed links, so private documents (NID, CVs) aren't public.
+AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME")
+if AWS_STORAGE_BUCKET_NAME:
+    AWS_ACCESS_KEY_ID = os.environ.get("AWS_ACCESS_KEY_ID")
+    AWS_SECRET_ACCESS_KEY = os.environ.get("AWS_SECRET_ACCESS_KEY")
+    AWS_S3_ENDPOINT_URL = os.environ.get("AWS_S3_ENDPOINT_URL")
+    AWS_S3_REGION_NAME = os.environ.get("AWS_S3_REGION_NAME")
+    AWS_S3_SIGNATURE_VERSION = "s3v4"
+    AWS_S3_ADDRESSING_STYLE = "path"
+    AWS_QUERYSTRING_AUTH = True        # signed links
+    AWS_QUERYSTRING_EXPIRE = 3600      # valid for 1 hour
+    AWS_DEFAULT_ACL = None
+    AWS_S3_FILE_OVERWRITE = False
+    STORAGES = {
+        "default": {"BACKEND": "storages.backends.s3.S3Storage"},
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
 
 
 # --- Gigframe-specific settings ---

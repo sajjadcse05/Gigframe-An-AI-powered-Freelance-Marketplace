@@ -5,10 +5,22 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
+from django.db import connection
+from django.http import HttpResponse
 from django.urls import path, include
 from users.views import DashboardRouter
 
+
+def healthz(request):
+    """Tiny check that the app and database are up. Vercel's daily cron
+    calls this, which also keeps the free Supabase database from pausing."""
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1")
+    return HttpResponse("ok", content_type="text/plain")
+
+
 urlpatterns = [
+    path('healthz/', healthz),
     path('admin/', admin.site.urls),
     path('', DashboardRouter.as_view(), name='home'),
     path('', include('support.urls')),  # Contact & About pages
