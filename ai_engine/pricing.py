@@ -1,4 +1,3 @@
-from sklearn.linear_model import LinearRegression
 import numpy as np
 
 from gigs.models import Gig
@@ -42,6 +41,23 @@ def _train_model():
     model.fit(np.array(X), np.array(y))
 
     return model, categories
+
+
+class LinearRegression:
+    """
+    Ordinary least-squares linear regression with an intercept - the
+    same model scikit-learn's LinearRegression fits, written with numpy
+    alone so the app doesn't need the (large) scikit-learn package.
+    """
+
+    def fit(self, X, y):
+        X1 = np.column_stack([np.ones(len(X)), X])
+        self.coef_, *_ = np.linalg.lstsq(X1, y, rcond=None)
+        return self
+
+    def predict(self, X):
+        X1 = np.column_stack([np.ones(len(X)), X])
+        return X1 @ self.coef_
 
 
 def get_model():
