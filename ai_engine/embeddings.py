@@ -1,6 +1,10 @@
+import logging
 import os
+from pathlib import Path
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 # Loaded once per server process (not per request) - loading the model
 # takes a second or two, so we keep it in memory rather than reloading
@@ -14,19 +18,21 @@ _model = None
 # fit on serverless hosting like Vercel.
 MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 
-
-def _cache_dir():
-    # Serverless hosts only allow writing to /tmp, so the model files
-    # are downloaded there on first use. Locally they go in the default
-    # fastembed cache.
-    return os.environ.get("FASTEMBED_CACHE_PATH") or ("/tmp/fastembed" if os.environ.get("VERCEL") else None)
+# The model files ship inside the project (ai_engine/model/), so nothing
+# has to be downloaded at runtime - downloading on Vercel failed, and
+# would also slow down the first request.
+MODEL_DIR = Path(__file__).resolve().parent / "model" / "all-MiniLM-L6-v2"
 
 
 def get_model():
     global _model
     if _model is None:
         from fastembed import TextEmbedding
-        _model = TextEmbedding(model_name=MODEL_NAME, cache_dir=_cache_dir())
+        _model = TextEmbedding(
+            model_name=MODEL_NAME,
+            specific_model_path=str(MODEL_DIR),
+            cache_dir="/tmp/fastembed" if os.environ.get("VERCEL") else None,
+        )
     return _model
 
 
@@ -40,7 +46,13 @@ def get_embedding(text):
     """
     if not text or not text.strip():
         return None
-    vector = next(iter(get_model().embed([text])))
+    try:
+        vector = next(iter(get_model().embed([text])))
+    except Exception:
+        # Never let the AI break saving a user/gig/job: store no vector
+        # (it is recomputed on the next save) and log the problem.
+        logger.exception("Could not compute embedding")
+        return None
     return vector.tolist()  # convert numpy array -> plain list, so it can be stored as JSON
 
 
