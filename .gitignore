@@ -7,3 +7,4 @@ venv/
 staticfiles/
 .vercel/
 media/
+data.json

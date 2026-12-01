@@ -52,6 +52,15 @@ CSRF_TRUSTED_ORIGINS = ["https://*.vercel.app"] + [
     o.strip() for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()
 ]
 
+# Print errors (with tracebacks) to the console, which is what shows up in
+# Vercel's Logs tab. Without this, a "Server Error (500)" leaves no details.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"django": {"handlers": ["console"], "level": "INFO" if DEBUG else "WARNING"}},
+}
+
 if ON_VERCEL:
     # Vercel terminates HTTPS in front of Django and tells us via this header.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
